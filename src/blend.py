@@ -159,7 +159,7 @@ def build(out, wav, frames):
     em.show_instancer_for_render = False
     # 声音
     if wav and os.path.exists(wav):
-        snd = bpy.data.sounds.load(wav); snd.pack(); sc.sequence_editor_create(); sc.sequence_editor.sequences.new_sound('声音', wav, 1, 1)
+        sc.sequence_editor_create(); st = sc.sequence_editor.sequences.new_sound('声音', wav, 1, 1); st.sound.name = '夜雨寄北_声'; st.sound.pack()
     # 文本：读我、脚本与渲染器源码
     readme = bpy.data.texts.new('00_读我.md'); readme.write(open(os.path.join(HERE, '..', 'notes', 'blend_readme.md'), encoding='utf-8').read() if os.path.exists(os.path.join(HERE, '..', 'notes', 'blend_readme.md')) else '夜雨寄北')
     for p in sorted(glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'render', '*.*')) + [os.path.join(HERE, 'compile.sh'), os.path.join(HERE, 'setup.sh')]):

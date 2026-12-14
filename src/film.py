@@ -1,7 +1,7 @@
 # 夜雨寄北 | 全片装配：两处场景、三个人、九个镜头、1440 帧的时间线。
 # 输出 build/scene.bin（渲染器用）和 build/anim.npz（Blender 工程用：各骨骼逐帧四元数、道具与机位）。
 # 用法：python film.py [frames=1440] [--quick]
-import sys, os, json, time, numpy as np
+import os, sys, os, json, time, numpy as np
 from scipy.spatial.transform import Rotation as Ro
 from scenefile import SceneOut
 from person import Person, cached
@@ -225,10 +225,16 @@ class Film:
             elif i == 5:
                 k1 = sm(35.0, 35.7, tt); k2 = sm(37.6, 40.5, tt)
                 near = fbX + [.24, .05, .025]
-                pos = lerp(lerp(fbX + [.03, .004, .01], near, k1), tc + [1.25, -.2, .82], k2); tgt = lerp(fbX + [-.01, -.03, -.004], tc + [0, .1, .55], k2)
-                focal = 60 - 20 * k2; fstop = 5.6; ex = lerp(-.6, 1.5, k2) + 1.6 * (1 - k1)
+                # 剪完退到君的身后：君只见背影与手（留白）
+                pos = lerp(lerp(fbX + [.03, .004, .01], near, k1), tc + [1.12, -1.7, 1.18], k2); tgt = lerp(fbX + [-.01, -.03, -.004], tc + [.02, .3, .48], k2)
+                focal = 60 - 22 * k2; fstop = lerp(5.6, 4, k2); ex = lerp(-.6, 1.5, k2) + 1.6 * (1 - k1)
             elif i == 6:
-                pos = lerp(tc + [1.55, -.55, .92], tc + [1.42, .32, .95], sm(0, 1, u)); tgt = tc + [-.25, .02, .66]; focal = 35; fstop = 4; ex = 1.5
+                # 过君的肩看说话的人：君背对镜头，虚在前景
+                if os.environ.get('YY_S7', 'A') == 'A' or (os.environ.get('YY_S7') == 'AB' and u < .5):
+                    pos = lerp(tc + [1.12, -1.7, 1.18], tc + [.98, -1.5, 1.14], sm(0, 1, u)); tgt = lerp(tc + [.02, .3, .48], tc + [0, .36, .5], u)
+                else:
+                    pos = lerp(tc + [-1.05, -1.62, 1.2], tc + [-.92, -1.45, 1.16], sm(0, 1, u)); tgt = lerp(tc + [.05, .42, .5], tc + [.03, .46, .52], u)
+                focal = 38; fstop = 4; ex = 1.5
             elif i == 7:
                 wnd = np.array([X_.window['x'], X_.window['y'], (X_.window['z0'] + X_.window['z1']) / 2])
                 pos = lerp(tc + [1.3, .1, 1.0], wnd + [-.5, .05, .1], sm(0, 1, u)); tgt = lerp(wnd + [0, 0, -.1], wnd + X_.moon_dir * 30, sm(.25, .9, u)); focal = 30; fstop = 8; ex = 1.6 + 1.0 * sm(.4, 1, u)

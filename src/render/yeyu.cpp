@@ -417,8 +417,10 @@ SurfP surf(const Hit& h, V o, V d) {
     float up = sm(.2f, .8f, s.n.z);
     s.wet = env[13] * MATS[s.kind].wetable * (open ? (.35f + .65f * up) : .12f);
     if (s.kind == K_STONE || s.kind == K_EARTH || s.kind == K_TILE) { // 积水：低洼处
-      float pud = fbm3(s.p.x * 1.3f, s.p.y * 1.3f, 0, 41, 3); s.wet = min(1.f, s.wet + sm(.05f, .25f, pud) * up * (open ? 1.f : 0.f) * env[13]);
+      float pud = fbm3(s.p.x * 1.3f, s.p.y * 1.3f, 0, 41, 3); s.wet = min(1.f, s.wet + sm(.05f, .25f, pud) * up * (open ? 1.f : 0.f) * env[13] * sm(60.f, 30.f, hypotf(s.p.x, s.p.y)));
     }
+    if (s.p.x < 200.f) s.wet *= 1.f - .8f * sm(16.f, 45.f, hypotf(s.p.x, s.p.y));   // 院外坡上有草木覆盖，不成镜面
+    if (s.kind == K_LEAF) s.wet = min(s.wet, .3f);   // 湿叶只发暗，不当镜子
   }
   return s;
 }

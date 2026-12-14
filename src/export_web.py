@@ -7,7 +7,7 @@ from scenefile import KIND
 import film as fm
 
 KNAME = {v: k for k, v in KIND.items()}
-TIERS = {'std': dict(budget_b=520000, budget_x=160000, people=1.0, plants=1.0), 'lite': dict(budget_b=150000, budget_x=60000, people=.35, plants=.3)}
+TIERS = {'std': dict(budget_b=900000, budget_x=360000, people=1.0, plants=1.0), 'lite': dict(budget_b=260000, budget_x=110000, people=.35, plants=1.0)}
 
 def decimate(P, F, extra, ratio):
     """Blender 的塌缩减面；extra 是逐顶点属性（颜色、骨骼索引与权重），减面后按最近原顶点取回。"""
@@ -46,28 +46,48 @@ def export(webdir):
     fr12 = np.arange(0, fm.N, 2)
     # 静态与摆动物体：世界坐标，按（场景，材质）归并
     groups = {}
+    # 山体：网页里不减原网格（会出长条碎面），按同一高度函数另铺一张粗的放射网格
+    from sdf import fbm
+    H = F.B.H; nr, na = 90, 300
+    rr = 3.0 * (6000 / 3.0) ** (np.arange(nr) / (nr - 1)); aa = np.linspace(0, 2 * np.pi, na, endpoint=False)
+    R_, A_ = np.meshgrid(rr, aa, indexing='ij'); X = (R_ * np.cos(A_)).ravel(); Y = (R_ * np.sin(A_)).ravel(); TP = np.stack([X, Y, H(X, Y)], 1)
+    idx = np.arange(nr * na).reshape(nr, na); a0 = idx[:-1, :]; a1 = idx[:-1, np.r_[1:na, 0]]; b0 = idx[1:, :]; b1 = idx[1:, np.r_[1:na, 0]]
+    TF = np.concatenate([np.stack([a0.ravel(), b0.ravel(), a1.ravel()], 1), np.stack([a1.ravel(), b0.ravel(), b1.ravel()], 1)])
+    TN = normals(TP, TF); TC = np.outer(1 + .2 * fbm(TP, 60, 2, 2), [54, 62, 46]); TC = np.where((TN[:, 2] < .75)[:, None], TC * .8 + np.array([70, 66, 60.]) * .2, TC)
+    groups[('b', 'moss', -1, 0, 2)] = [(TP, TF, np.c_[np.clip(TC, 0, 255), np.zeros(len(TP))], None)]
     for (m, M) in S.stat:
-        Mm = S.meshes[m]; P = Mm['p'] @ M[:3, :3].T + M[:3, 3]; groups.setdefault(('x' if P[:, 0].mean() > 200 else 'b', KNAME[Mm['kind']], Mm['tex'], 0), []).append((P, Mm['f'], Mm['c'], Mm['uv']))
+        Mm = S.meshes[m]
+        if KNAME[Mm['kind']] == 'moss' and len(Mm['p']) > 150000: continue   # 原山体网格
+        P = Mm['p'] @ M[:3, :3].T + M[:3, 3]; setn = 'x' if P[:, 0].mean() > 200 else 'b'
+        Fm = Mm['f']; cen = P[Fm].mean(1); nearf = np.ones(len(Fm), bool) if setn == 'x' else np.hypot(cen[:, 0], cen[:, 1]) < 30
+        for near in (1, 0):   # 院内近物少减面，院外山林多减：逐三角形分开
+            sel = Fm[nearf == bool(near)]
+            if not len(sel): continue
+            used = np.unique(sel); remap = np.full(len(P), -1); remap[used] = np.arange(len(used))
+            uv = Mm['uv'][used] if Mm['uv'] is not None else None
+            groups.setdefault((setn, KNAME[Mm['kind']], Mm['tex'], 0, near), []).append((P[used], remap[sel], Mm['c'][used], uv))
     for (m, M, Pp) in S.sway:
-        Mm = S.meshes[m]; P = Mm['p'] @ M[:3, :3].T + M[:3, 3]; groups.setdefault(('b', KNAME[Mm['kind']], -1, 1), []).append((P, Mm['f'], Mm['c'], None))
+        Mm = S.meshes[m]; P = Mm['p'] @ M[:3, :3].T + M[:3, 3]; groups.setdefault(('b', KNAME[Mm['kind']], -1, 1, 1), []).append((P, Mm['f'], Mm['c'], None))
     rig_meta = []
     for tier, cfg in TIERS.items():
         size = 0
         for setn in ('b', 'x'):
             pk = Pack(); meta = []
             keys = [k for k in groups if k[0] == setn]
-            total = sum(sum(len(g[1]) for g in groups[k]) for k in keys); budget = cfg['budget_' + setn]
+            tot = {n: sum(sum(len(g[1]) for g in groups[k]) for k in keys if k[4] == n) for n in (0, 1)}; budget = cfg['budget_' + setn] - sum(len(groups[k][0][1]) for k in keys if k[4] == 2)
+            bn = min(tot[1], budget * .72); rat = {1: min(1.0, bn / max(1, tot[1])), 0: min(1.0, (budget - bn) / max(1, tot[0]))}
+            print(tier, setn, 'near', tot[1], 'far', tot[0], 'ratio', rat, flush=True)
             for k in keys:
                 parts = groups[k]; Ps = []; Fs = []; Cs = []; Us = []; off = 0
                 for P, Fc, C, uv in parts:
                     Ps.append(P); Fs.append(Fc.astype(np.int64) + off); Cs.append(C); Us.append(uv if uv is not None else np.zeros((len(P), 2), 'f4')); off += len(P)
                 P = np.concatenate(Ps).astype('f8'); Fc = np.concatenate(Fs); C = np.concatenate(Cs); U = np.concatenate(Us)
-                ratio = min(1.0, budget / max(1, total)) * (cfg['plants'] if k[3] else 1.0)
+                ratio = 1.0 if k[4] == 2 else min(1.0, max(rat[k[4]], .4)) if k[3] else rat[k[4]]   # 芭蕉等摆动的植物减太狠会碎成条
                 if k[1] in ('letter', 'window', 'wick', 'eye', 'glow', 'water'): ratio = 1.0
                 if k[1] == 'moss': ratio *= .5
                 P, Fc, ex = decimate(P, Fc, dict(c=C, u=U), ratio)
                 N = normals(P, Fc)
-                nm = f'{k[1]}_{k[2]}_{k[3]}'
+                nm = f'{k[1]}_{k[2]}_{k[3]}_{k[4]}'
                 pk.add(nm + '.p', P.astype('f4')); pk.add(nm + '.n', np.clip(N * 127, -127, 127).astype('i1')); pk.add(nm + '.c', ex['c'][:, :4].astype('u1'))
                 if k[2] >= 0: pk.add(nm + '.u', ex['u'].astype('f4'))
                 pk.add(nm + '.i', Fc.astype('u4').ravel())
@@ -82,11 +102,11 @@ def export(webdir):
         pk = Pack(); people = []
         for key, P_, place in (('poet', F.poet, F.B.place), ('poet2', F.poet2, F.X.place_poet), ('jun', F.jun, F.X.place_jun)):
             rig = P_.rig; q = F.anim[key][0][fr12].astype('f4')
-            pk.add(key + '.q', q); pk.add(key + '.head', np.array(rig.head, 'f4')); pk.add(key + '.par', np.array(rig.parent, 'i2'))
+            pk.add(key + '.q', np.round(q * 32767).astype('i2')); pk.add(key + '.head', np.array(rig.head, 'f4')); pk.add(key + '.par', np.array(rig.parent, 'i2'))
             parts = []
             for p in P_.parts:
-                ratio = cfg['people'] * (.25 if p['name'] in ('袍', '幞头') else .5 if p['name'] in ('脸', '手.R', '手.L') else 1.0)
-                if p['name'] in ('须', '眉'): ratio = cfg['people'] * .6
+                cap = {'袍': 36000, '脸': 42000, '须': 16000, '眉': 6000, '带': 8000, '幞头': 12000, '手.R': 16000, '手.L': 16000}.get(p['name'], 12000)
+                ratio = min(1.0, cfg['people'] * cap / max(1, len(p['f'])))
                 Pq, Fq, ex = decimate(p['p'].astype('f8'), p['f'].astype(np.int64), dict(c=np.c_[p['col'], np.zeros(len(p['p']))], bi=p['bi'], bw=p['bw']), ratio)
                 nm = key + '.' + p['name']; N = normals(Pq, Fq)
                 pk.add(nm + '.p', Pq.astype('f4')); pk.add(nm + '.n', np.clip(N * 127, -127, 127).astype('i1')); pk.add(nm + '.c', ex['c'].astype('u1'))
@@ -96,7 +116,9 @@ def export(webdir):
         # 轨道：道具（12 帧/秒）、机位（24 帧/秒）、灯与焰（12 帧/秒）、环境
         for k, (m, Ms) in enumerate(S.rigid):
             pk.add(f'rigid{k}.M', Ms[fr12].astype('f4'))
-            Mm = S.meshes[m]; pk.add(f'rigid{k}.p', Mm['p'].astype('f4')); pk.add(f'rigid{k}.n', np.clip(Mm['n'] * 127, -127, 127).astype('i1')); pk.add(f'rigid{k}.c', Mm['c'].astype('u1')); pk.add(f'rigid{k}.i', Mm['f'].astype('u4').ravel())
+            Mm = S.meshes[m]; Pq, Fq, ex = Mm['p'].astype('f8'), Mm['f'].astype(np.int64), dict(c=Mm['c'])
+            if KNAME[Mm['kind']] not in ('letter', 'wick'): Pq, Fq, ex = decimate(Pq, Fq, ex, min(1.0, cfg['people'] * 12000 / max(1, len(Fq))))
+            pk.add(f'rigid{k}.p', Pq.astype('f4')); pk.add(f'rigid{k}.n', np.clip(normals(Pq, Fq) * 127, -127, 127).astype('i1')); pk.add(f'rigid{k}.c', ex['c'].astype('u1')); pk.add(f'rigid{k}.i', Fq.astype('u4').ravel())
         pk.add('cam', S.cam.astype('f4')); pk.add('env', S.env[fr12].astype('f4'))
         for k, (typ, Pp) in enumerate(S.lights): pk.add(f'light{k}', Pp[fr12].astype('f4'))
         for k, Pf in enumerate(S.flames): pk.add(f'flame{k}', Pf[fr12].astype('f4'))

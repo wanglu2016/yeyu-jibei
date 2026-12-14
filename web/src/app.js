@@ -34,7 +34,7 @@ const MAT = {
 const glows = [];   // 发光窗纸、远灯，逐帧调亮度
 function material(kind, tex, skinned) {
   const [r, m] = MAT[kind] || [.6, 0];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: m, side: (kind === 'leaf' || kind === 'lotus' || kind === 'window' || kind === 'letter') ? THREE.DoubleSide : THREE.FrontSide });
+  const mat = new THREE.MeshStandardMaterial({ name: kind, vertexColors: true, roughness: r, metalness: m, side: (kind === 'leaf' || kind === 'lotus' || kind === 'window' || kind === 'letter') ? THREE.DoubleSide : THREE.FrontSide });
   if (tex) mat.map = tex;
   if (kind === 'window' || kind === 'glow') { mat.emissive = new THREE.Color(kind === 'glow' ? 0xffa050 : 0xffb070); mat.emissiveIntensity = kind === 'glow' ? 2 : 0; glows.push([mat, kind]); }
   if (kind === 'water') { mat.color = new THREE.Color(0x0a1210); mat.vertexColors = false; mat.roughness = .08; mat.metalness = .6; }
@@ -105,7 +105,7 @@ function buildPeople() {
       const g = geometry(P, part.name, true); const m = new THREE.SkinnedMesh(g, material(part.kind));
       m.castShadow = TIER === 'std'; root.add(m); m.bind(skel, root.matrixWorld.clone()); m.frustumCulled = false;
     }
-    people.push({ q: P.get(pp.key + '.q'), bones, nb });
+    people.push({ q: Float32Array.from(P.get(pp.key + '.q'), v => v / 32767), bones, nb });
   }
 }
 
@@ -147,7 +147,7 @@ function buildAtmos() {
   const sp = new Float32Array(3000 * 3); for (let i = 0; i < 3000; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, z = Math.abs(u); sp.set([400 + Math.sqrt(1 - z * z) * Math.cos(a) * 3000, Math.sqrt(1 - z * z) * Math.sin(a) * 3000, z * 3000], i * 3); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .8, fog: false })); scene.add(stars);
-  scene.add(new THREE.HemisphereLight(0x4a5a7a, 0x1a140e, .35));
+  hemi = new THREE.HemisphereLight(0x5a6a8a, 0x1a140e, .35); scene.add(hemi);
 }
 
 // ------------------------------------------------------------ 时间
@@ -162,14 +162,16 @@ function setTime(t) {
   if (water && waterOverride !== null) { water.matrix.elements[14] = waterOverride; }
   for (const L of lights) {
     const T = L.userData.tr, o = f2 * 16;
-    if (L.userData.typ === 0) { L.position.set(T[o], T[o + 1], T[o + 2]); L.intensity = (T[o + 4] + T[o + 5] + T[o + 6]) * (T[o + 3] > .1 ? 9 : 14); L.castShadow = false; }
+    if (L.userData.typ === 0) { L.position.set(T[o], T[o + 1], T[o + 2]); L.intensity = (T[o + 4] + T[o + 5] + T[o + 6]) * (T[o + 3] > .1 ? 3 : 2.6); L.castShadow = false; }
     else if (L.userData.typ === 1) { L.position.set(T[o], T[o + 1] - .8, T[o + 2]); L.intensity = 0; }
     else { L.position.set(400 + T[o] * 30, T[o + 1] * 30, T[o + 2] * 30); L.target.position.set(T[o + 9], T[o + 10], T[o + 11] + 1); L.intensity = (T[o + 4] + T[o + 5] + T[o + 6]) * 4.5; }
   }
   const ib = inBashan(f);
-  for (const s of flames) { const T = s.userData.tr, o = f2 * 16; s.position.set(T[o], T[o + 1], T[o + 2] + T[o + 3] * .5); const b = T[o + 5]; s.scale.set(T[o + 4] * 7 * (b > 0 ? 1 : 0), T[o + 3] * 2.4 * (b > 0 ? 1 : 0), 1); }
+  { const E = P.get('env'); renderer.toneMappingExposure = Math.pow(2, E[f2 * 32 + 19] - 2.5) * (ib ? 1.6 : 1.3); }   // 与影片同一曝光，按镜头变
+  for (const s of flames) { const T = s.userData.tr, o = f2 * 16; s.position.set(T[o], T[o + 1], T[o + 2] + T[o + 3] * .5); const b = T[o + 5]; s.scale.set(T[o + 4] * 3.2 * (b > 0 ? 1 : 0), T[o + 3] * 1.7 * (b > 0 ? 1 : 0), 1); }
   for (const [m, k] of glows) if (k === 'window') m.emissiveIntensity = ib ? .9 : 0;
-  scene.background = new THREE.Color(ib ? 0x1c2433 : 0x0c1424); scene.fog.color.copy(scene.background); scene.fog.density = ib ? .006 : .0008;
+  scene.background = new THREE.Color(ib ? 0x1c2433 : 0x0c1424); scene.fog.color.set(ib ? 0x2a3447 : 0x0c1424); scene.fog.density = ib ? .0022 : .0008;
+  if (hemi) hemi.intensity = ib ? 1.1 : .35;
   rain.visible = ib; stars.visible = !ib;
   if (app.follow) applyFilmCamera(cam, f);
   $('#time').value = app.t; $('#tc').textContent = `${app.t.toFixed(2)} 秒 · 第 ${f + 1} 帧 · ${P.h.shots[shotOf(f)][0]}`;
@@ -177,15 +179,17 @@ function setTime(t) {
 }
 function applyFilmCamera(c, f) {
   const C = P.get('cam'), o = f * 16; c.position.set(C[o], C[o + 1], C[o + 2]); const d = new THREE.Vector3(C[o + 3], C[o + 4], C[o + 5]);
-  c.up.set(0, 0, 1); c.lookAt(c.position.clone().add(d)); c.fov = 2 * Math.atan(36 * 9 / 16 / 2 / C[o + 9]) * 180 / Math.PI; c.updateProjectionMatrix();
+  c.up.set(0, 0, 1); c.lookAt(c.position.clone().add(d)); const hf = Math.atan(36 / 2 / C[o + 9]);   // 竖屏保持影片的水平视角，构图不被裁掉
+  c.fov = 2 * Math.atan(Math.tan(hf) / Math.min(c.aspect, 16 / 9)) * 180 / Math.PI; c.updateProjectionMatrix();
   controls.target.copy(c.position.clone().add(d.normalize().multiplyScalar(Math.max(.4, C[o + 11]))));
 }
 function subtitle(t) { let s = ''; for (const [txt, a, b] of P.h.subs) if (t >= a && t <= b) s = txt; const el = $('#poem'); if (el.dataset.s !== s) { el.dataset.s = s; el.textContent = s; } }
 
 // ------------------------------------------------------------ 画面
-let last = performance.now();
+let last = performance.now(); let hemi = null;
+const TEST = qs.has('test');   // 自动测试：不跑动画循环，只在调用时画一帧
 function loop() {
-  requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (!TEST) requestAnimationFrame(loop); const now = performance.now(); const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (app.playing) { setTime(app.t + dt * app.speed); if (app.t >= DUR - .01) app.playing = false, syncPlay(); }
   if (!app.follow) controls.update();
   rain.material.uniforms.t.value = app.t; rain.material.uniforms.c.value.copy(cam.position);
@@ -198,6 +202,7 @@ function loop() {
     renderer.setScissorTest(false);
   } else { renderer.setViewport(0, 0, W, H); renderer.render(scene, cam); }
 }
+window.YYT = { frame() { last = performance.now() - 16; loop(); }, app: () => app, get scene() { return scene; }, get cam() { return cam; }, seek: t => setTime(t), mode: m => setMode(m) };
 // 同刻双窗：左今夜（巴山屋内看窗），右他日（西窗下看两人）——两个时间在同一时刻并排
 const cam2a = new THREE.PerspectiveCamera(42, 1, .02, 9000);
 function duoCams() {
@@ -207,11 +212,11 @@ function duoCams() {
   for (const c of [cam2a, cam2]) { c.aspect = innerWidth / 2 / innerHeight; c.updateProjectionMatrix(); }
 }
 function setEnv(bashan) {
-  scene.background = new THREE.Color(bashan ? 0x1c2433 : 0x0c1424); scene.fog.color.copy(scene.background); scene.fog.density = bashan ? .006 : .0008;
+  scene.background = new THREE.Color(bashan ? 0x1c2433 : 0x0c1424); scene.fog.color.copy(scene.background); scene.fog.density = bashan ? .0022 : .0008;
   rain.visible = bashan; stars.visible = !bashan;
   for (const [m, k] of glows) if (k === 'window') m.emissiveIntensity = bashan ? .9 : 0;
   // 两边的烛都点着
-  for (const L of lights) if (L.userData.typ === 0) L.intensity = Math.max(L.intensity, .2 * (L.userData.tr[3] > .1 ? 9 : 14));
+  for (const L of lights) if (L.userData.typ === 0) L.intensity = Math.max(L.intensity, .2 * (L.userData.tr[3] > .1 ? 3 : 2.6));
 }
 function resize() { const W = innerWidth, H = innerHeight; renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
 

@@ -104,6 +104,22 @@ def water_mesh(n=90):
             a = 1 + j * n + i; b = 1 + j * n + (i + 1) % n; F += [(a, a + n, b), (b, a + n, b + n)]
     P = np.array(P); return P, np.array(F), np.tile([0, 0, 1.], (len(P), 1))
 
+def icosphere(sub):
+    t = (1 + 5 ** .5) / 2
+    V = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    V = [np.array(v, float) / np.linalg.norm(v) for v in V]
+    for _ in range(sub):
+        mid = {}; F2 = []
+        def m(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in mid: v = V[a] + V[b]; V.append(v / np.linalg.norm(v)); mid[key] = len(V) - 1
+            return mid[key]
+        for a, b, c in F:
+            ab, bc, ca = m(a, b), m(b, c), m(c, a); F2 += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        F = F2
+    return np.array(V), np.array(F)
+
 def mountains(k, rng):
     """远山：近处 600 米见方、5 米网格；远处 9 公里见方、45 米网格。屋在一处山腰台地上。"""
     def H(x, y):
@@ -143,14 +159,58 @@ def mountains(k, rng):
         if y < -12 and abs(x) < 70 and r < 230: continue
         if np.hypot(x - 400, y) < 260: continue   # 屋前坡地留空（梯田），远景机位从这里飞进来
         z = H(np.array([x]), np.array([y]))[0]; trees.append((x, y, z, rng.uniform(6, 16) * (1 + r / 1500)))
+    # 屋后与两侧坡上加密：近处的树按巴山常见的马尾松、柏木、阔叶杂木三种做成团簇树冠，远处仍用简单锥体
+    for i in range(1700):
+        r = np.sqrt(rng.uniform(22 ** 2, 260 ** 2)); a = rng.uniform(0, 2 * np.pi); x, y = r * np.cos(a), r * np.sin(a)
+        if r < 26 and y > -14: continue
+        if y < -12 and abs(x) < 70 and r < 230: continue
+        z = H(np.array([x]), np.array([y]))[0]; trees.append((x, y, z, rng.uniform(7, 15)))
+    blobs = []   # (中心, 半径xyz, 颜色, 细分)
     for x, y, z, h in trees:
-        if rng.random() < .5:
-            k.cyl((x, y, z - 1), (x, y, z + h), h * .28, 7, col=np.array([36, 46, 34.]) * rng.uniform(.7, 1.2), kind='leaf', r2=.01, aux=0, name='山树')
-        else:
-            k.cyl((x, y, z - 1), (x, y, z + h * .5), .3, 5, col=(50, 40, 32), kind='bark', name='山树')
-            for j in range(3):
-                c = np.array([x, y, z + h * (.55 + .15 * j)]) + rng.normal(0, h * .08, 3)
-                k.cyl(c - [0, 0, h * .18], c + [0, 0, h * .18], h * .25, 7, col=np.array([40, 52, 36.]) * rng.uniform(.7, 1.2), kind='leaf', r2=h * .12, aux=0, name='山树')
+        r = np.hypot(x, y)
+        if r > 300:
+            if rng.random() < .5:
+                k.cyl((x, y, z - 1), (x, y, z + h), h * .28, 7, col=np.array([36, 46, 34.]) * rng.uniform(.7, 1.2), kind='leaf', r2=.01, aux=0, name='山树')
+            else:
+                k.cyl((x, y, z - 1), (x, y, z + h * .5), .3, 5, col=(50, 40, 32), kind='bark', name='山树')
+                for j in range(3):
+                    c = np.array([x, y, z + h * (.55 + .15 * j)]) + rng.normal(0, h * .08, 3)
+                    k.cyl(c - [0, 0, h * .18], c + [0, 0, h * .18], h * .25, 7, col=np.array([40, 52, 36.]) * rng.uniform(.7, 1.2), kind='leaf', r2=h * .12, aux=0, name='山树')
+            continue
+        sub = 1 if r < 130 else 0; t = rng.random(); lean = rng.normal(0, .04, 2) * h; tone = rng.uniform(.75, 1.2)
+        if t < .4:   # 马尾松：细高的干，顶上几层扁平的针叶团
+            top = np.array([x + lean[0], y + lean[1], z + h * .82])
+            k.cyl((x, y, z - .8), top, h * .02, 6, col=(58, 44, 34), kind='bark', name='山树', r2=h * .008)
+            for j in range(rng.integers(4, 7)):
+                f = rng.uniform(.55, 1.0); c = np.array([x, y, z]) + (top - [x, y, z]) * f + np.r_[rng.normal(0, h * .12, 2), h * rng.uniform(.0, .08)]
+                w = h * rng.uniform(.13, .22) * (1.15 - .5 * f); blobs.append((c, (w, w * rng.uniform(.8, 1.2), w * .38), np.array([32, 44, 30.]) * tone, sub))
+        elif t < .7:   # 柏木：窄塔形
+            for j in range(6):
+                f = .12 + j * .15; w = h * .13 * (1 - f * .72)
+                c = np.array([x + lean[0] * f, y + lean[1] * f, z + h * f]) + rng.normal(0, h * .015, 3)
+                blobs.append((c, (w, w, h * .11), np.array([28, 38, 30.]) * tone, sub))
+        else:   # 阔叶杂木：圆团
+            top = np.array([x + lean[0], y + lean[1], z + h * .55])
+            k.cyl((x, y, z - .8), top, h * .028, 6, col=(56, 46, 36), kind='bark', name='山树', r2=h * .014)
+            for j in range(rng.integers(5, 9)):
+                c = top + np.r_[rng.normal(0, h * .17, 2), h * rng.uniform(.05, .35)]; w = h * rng.uniform(.16, .24)
+                blobs.append((c, (w, w, w * .8), np.array([42, 54, 34.]) * tone * rng.uniform(.9, 1.1), sub))
+    # 坡上灌丛，打破大坡面的光滑
+    for i in range(2600):
+        r = np.sqrt(rng.uniform(18 ** 2, 240 ** 2)); a = rng.uniform(0, 2 * np.pi); x, y = r * np.cos(a), r * np.sin(a)
+        if r < 22 and y > -14: continue
+        if y < -12 and abs(x) < 40 and r < 120: continue
+        z = H(np.array([x]), np.array([y]))[0]; w = rng.uniform(.8, 2.4)
+        blobs.append((np.array([x, y, z + w * .25]), (w, w * rng.uniform(.7, 1.3), w * .55), np.array([40, 50, 32.]) * rng.uniform(.7, 1.15), 1 if r < 130 else 0))
+    for sub in (0, 1):
+        V0, F0 = icosphere(sub); P = []; Fs = []; N = []; C = []; off = 0
+        for c, rad, col, sb_ in blobs:
+            if sb_ != sub: continue
+            rad = np.asarray(rad); d = 1 + rng.normal(0, .12, len(V0)); p = c + V0 * rad * d[:, None]
+            n = V0 / rad; n /= np.linalg.norm(n, axis=1, keepdims=True)
+            shade = (.78 + .3 * (V0[:, 2] * .5 + .5))[:, None]   # 下暗上亮
+            P.append(p); N.append(n); C.append(np.clip(col * shade * rng.uniform(.92, 1.08, (len(V0), 1)), 0, 255)); Fs.append(F0 + off); off += len(V0)
+        if P: k.add('leaf', np.concatenate(P), np.concatenate(Fs), np.concatenate(N), np.concatenate(C), 0, '山树')
     # 远处人家的灯
     lights = []
     for i in range(14):

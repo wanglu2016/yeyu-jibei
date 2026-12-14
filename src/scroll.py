@@ -1,4 +1,4 @@
-# 夜雨寄北 | 立轴：从谷对岸用长焦看巴山——上半是雨雾里层层的山，下部是亮着一扇窗的屋。光追渲染后装裱（天头、地头、隔水、惊燕、诗堂题字、钤印、天杆地轴）。
+# 夜雨寄北 | 立轴：在院里隔着秋池看屋——上是雨里的山与树，中是亮着灯的窗与芭蕉，下是涨起的池水与倒影。光追渲染后装裱（天头、地头、隔水、惊燕、诗堂题字、钤印、天杆地轴）。
 # 用法：python scroll.py 输出目录 [宽=2400] [累积=16]
 import sys, os, subprocess, numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -10,9 +10,9 @@ INK = (34, 28, 24); SEAL = (172, 40, 30)
 def render(out, W=2400, spp=16, aspect=.42):
     import film as fm
     F = fm.Film(1); S = F.S
-    pos = np.array([-14.0, -150.0, 6.0]); tgt = np.array([1.0, 0.0, 34.0]); d = tgt - pos
-    S.cam[0, :3] = pos; S.cam[0, 3:6] = d; S.cam[0, 6:9] = (0, 0, 1); S.cam[0, 9] = 105; S.cam[0, 10] = 36; S.cam[0, 11] = np.linalg.norm(np.array([2, -2.2, 1.6]) - pos); S.cam[0, 12] = 16; S.cam[0, 13] = 0
-    S.env[0, 19] = 2.8; S.env[0, 11] = .004; S.env[0, 0] = .7
+    pos = np.array([4.8, -11.5, 1.4]); tgt = np.array([1.0, -2.5, 3.6]); d = tgt - pos   # 院中隔着秋池看屋：上为雨里的山，中为亮灯的窗，下为涨起的池水与倒影
+    S.cam[0, :3] = pos; S.cam[0, 3:6] = d; S.cam[0, 6:9] = (0, 0, 1); S.cam[0, 9] = 45; S.cam[0, 10] = 36; S.cam[0, 11] = np.linalg.norm(np.array([2.1, -2.2, 1.85]) - pos); S.cam[0, 12] = 16; S.cam[0, 13] = 0
+    S.env[0, 19] = 3.1
     path = os.path.join(out, 'scroll.bin'); S.write(path)
     env = dict(os.environ, OMP_NUM_THREADS='2', YY_SPP=str(spp), YY_ASPECT=str(aspect))
     subprocess.check_call([os.path.join(HERE, 'yeyu'), path, str(W), 'still', out, '0'], env=env)
