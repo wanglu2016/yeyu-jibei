@@ -99,7 +99,7 @@ def brush(length=.21, r=.0042, tip=.032):
     c2 = np.tile([96, 80, 60.], (len(v2), 1)) * (1 - wet[:, None] * .9)
     return [(v1, F1, n1, c1, 'bamboo'), (v2, F2, n2, c2, 'ink')]
 
-def letter_texture(text_cols, size=(1600, 1080), font='/home/claude/tools/fonts/lxgw.ttf', reveal=1.0, seed=5):
+def letter_texture(text_cols, size=(1600, 1080), font=__import__('os').environ.get('YY_FONT', '/home/claude/tools/fonts/lxgw.ttf'), reveal=1.0, seed=5):
     """信纸贴图：竖排、自右向左，楷书，墨色浓淡随笔划变化，纸有纤维。返回 (H,W,3) uint8。"""
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
     W, H = size; rng = np.random.default_rng(seed)
