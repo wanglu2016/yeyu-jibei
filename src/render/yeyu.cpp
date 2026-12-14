@@ -157,6 +157,7 @@ void setFrame(int f) {
   }
   for (auto& r : rigids) push(D, meshes[r.m], r.M[f]);
   for (auto& s : sways) {
+    { V anc0 = {s.P[0], s.P[1], s.P[2]}; if (cam.pos.x > 200.f && anc0.x < 200.f) continue; }  // 镜头在他日西窗时，巴山的植物不摆、不进动态 BVH
     auto& m = meshes[s.m]; vector<V> P(m.nv), N(m.nv); V anc = {s.P[0], s.P[1], s.P[2]}; float amp = s.P[5], fl = s.P[6], fr = s.P[7], ph = s.P[4];
     V wind = {env[2], env[3], 0}; float wl = len(wind) + 1e-4f; V wd = wind / wl;
     for (int i = 0; i < m.nv; i++) {

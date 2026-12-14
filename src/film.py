@@ -15,7 +15,7 @@ SHOTS = [  # 名称, 起帧, 止帧, 场景
     ('S1 巴山远景', 0, 168, 'b'), ('S2 雨打芭蕉', 168, 336, 'b'), ('S3 秋池涨水', 336, 504, 'b'), ('S4 窗下写信', 504, 696, 'b'),
     ('S5 烛花', 696, 840, 'b'), ('S6 剪烛', 840, 1032, 'x'), ('S7 却话', 1032, 1224, 'x'), ('S8 西窗月', 1224, 1344, 'x'), ('S9 巴山夜雨', 1344, 1440, 'b')]
 SUBS = [('君问归期未有期', 1.0, 6.6), ('巴山夜雨涨秋池', 15.0, 20.6), ('何当共剪西窗烛', 29.5, 35.8), ('却话巴山夜雨时', 44.5, 51.5)]
-T_TRIM = 36.2   # 剪下烛花的时刻（秒）
+T_TRIM = 36.4   # 剪下烛花的时刻（秒）
 
 def sm(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def lerp(a, b, t): return np.asarray(a, float) + (np.asarray(b, float) - np.asarray(a, float)) * t
@@ -213,30 +213,33 @@ class Film:
             if i == 0:
                 k = u ** .75; pos = path((70, -360, 165), (10, -30, 7.5), k); tgt = path((0, 40, 40), (2.0, -2.2, 1.8), sm(0, 1, u)); focal = 32 + 8 * u; fstop = 11; ex = 2.7
             elif i == 1:
-                pos = path((3.95, -5.45, 1.22), (3.62, -5.05, 1.32), u); tgt = (2.15, -2.2, 1.5); focal = 50; fstop = 2.2
-                foc = lerp(1.0, np.linalg.norm(np.array(tgt) - pos), sm(.5, .8, u)); ex = 2.6
+                pos = path((4.7, -6.35, 1.22), (4.35, -5.85, 1.34), u); tgt = (2.65, -3.1, 1.7); focal = 45; fstop = 4
+                foc = lerp(np.linalg.norm(np.array([3.05, -3.55, 2.0]) - pos), np.linalg.norm(np.array([2.0, -2.2, 1.7]) - pos), sm(.55, .85, u)); ex = 2.6
             elif i == 2:
-                pos = path((-.35, -9.25, .62), (-.6, -8.75, .48), u); tgt = path((-1.0, -5.9, -.15), (-1.05, -5.5, .0), u); focal = 30; fstop = 5.6; ex = 3.1
+                pos = path((-2.5, -7.75, .42), (-2.25, -7.35, .34), u); tgt = path((-.6, -5.0, -.2), (-.55, -4.9, -.1), u); focal = 32; fstop = 5.6; ex = 3.0
             elif i == 3:
-                pos = path((2.62, -.62, 1.02), (2.38, -.86, .98), u); tgt = path(poet_head - [0, 0, .2], poet_head - [0, 0, .08], u); focal = 40; fstop = 2.8; ex = 1.2
+                pos = path((2.62, -.3, 1.08), (2.42, -.55, 1.02), u); tgt = path(poet_head - [0, 0, .2], poet_head - [0, 0, .1], u); focal = 40; fstop = 2.8; ex = 1.2
             elif i == 4:
                 k = u ** 2.2; d0 = np.array([.33, .06, .03]); pos = fbB + [0, 0, .012] + d0 * (1 - k) * 1.0 + np.array([.015, .004, 0]) * k
                 tgt = fbB + [0, 0, .012]; focal = 60 + 30 * u; fstop = 2.8; ex = 1.0 + 1.6 * sm(.85, 1, u)
             elif i == 5:
-                k = sm(0, 1, u); pos = lerp(fbX + [.03, .004, .01], tc + [1.25, -.2, .82], k); tgt = lerp(fbX + [0, 0, .01], tc + [0, .1, .55], k)
-                focal = 70 - 30 * k; fstop = 2.8; ex = 1.5 + 1.2 * (1 - sm(0, .15, u))
+                k1 = sm(35.0, 35.7, tt); k2 = sm(37.6, 40.5, tt)
+                near = fbX + [.24, .05, .025]
+                pos = lerp(lerp(fbX + [.03, .004, .01], near, k1), tc + [1.25, -.2, .82], k2); tgt = lerp(fbX + [-.01, -.03, -.004], tc + [0, .1, .55], k2)
+                focal = 60 - 20 * k2; fstop = 5.6; ex = lerp(-.6, 1.5, k2) + 1.6 * (1 - k1)
             elif i == 6:
                 pos = lerp(tc + [1.55, -.55, .92], tc + [1.42, .32, .95], sm(0, 1, u)); tgt = tc + [-.25, .02, .66]; focal = 35; fstop = 4; ex = 1.5
             elif i == 7:
                 wnd = np.array([X_.window['x'], X_.window['y'], (X_.window['z0'] + X_.window['z1']) / 2])
                 pos = lerp(tc + [1.3, .1, 1.0], wnd + [-.5, .05, .1], sm(0, 1, u)); tgt = lerp(wnd + [0, 0, -.1], wnd + X_.moon_dir * 30, sm(.25, .9, u)); focal = 30; fstop = 8; ex = 1.6 + 1.0 * sm(.4, 1, u)
             else:
-                pos = path((1.55, -3.35, 1.5), (1.05, -6.3, 1.95), u); tgt = (2.0, -2.2, 1.55); focal = 40; fstop = 5.6; ex = 2.4 - 6 * sm(.62, 1, u)
+                pos = path((1.75, -4.7, 1.62), (1.25, -7.2, 2.05), u); tgt = (2.1, -2.2, 1.85); focal = 40; fstop = 5.6; ex = 2.4 - 6 * sm(.62, 1, u)
             pos = np.asarray(pos, float); tgt = np.asarray(tgt, float); d = tgt - pos
+            if i == 5 and tt < 37.6: foc = np.linalg.norm(fbX - pos)
             # 手持感：极轻的漂移
             pos = pos + np.array([noise1(tt, 21, .7), noise1(tt, 22, .6), noise1(tt, 23, .8)]) * .004 * (i not in (0, 4))
             S.cam[f, :3] = pos; S.cam[f, 3:6] = d; S.cam[f, 6:9] = (0, 0, 1); S.cam[f, 9] = focal; S.cam[f, 10] = 36
-            S.cam[f, 11] = foc if i == 1 else np.linalg.norm(d) * (1 if i not in (2,) else .8); S.cam[f, 12] = fstop; S.cam[f, 13] = i; S.env[f, 19] = ex
+            S.cam[f, 11] = foc if i in (1,) or (i == 5 and tt < 37.6) else np.linalg.norm(d) * (1 if i not in (2,) else .8); S.cam[f, 12] = fstop; S.cam[f, 13] = i; S.env[f, 19] = ex
 
     def environment(self):
         S = self.S; F = self.F; t = self.times; inB = self.inB

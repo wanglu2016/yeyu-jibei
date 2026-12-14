@@ -62,13 +62,13 @@ class Bashan:
         # 木地板、草席、隔断
         def fl(u, v): return np.stack([1.0 + u * 2.0, -2.15 + v * 4.3, np.full_like(u, plz + .005)], -1)
         k.grid(fl, 30, 60, lambda P: np.outer(1 + .08 * np.sin(P[:, 1] * 40) * np.sin(P[:, 0] * 3) + .06 * np.sin(P[:, 0] * 1.3 + np.floor(P[:, 1] / .18) * 2.1), [104, 76, 54]), 'wood', name='地板')
-        def ml(u, v): return np.stack([1.1 + u * 1.6, -2.05 + v * 1.5, np.full_like(u, plz + .012)], -1)
+        def ml(u, v): return np.stack([1.25 + u * 1.5, -2.08 + v * 1.4, np.full_like(u, plz + .012)], -1)
         P_ = None
         k.grid(ml, 90, 100, lambda P: pr.mat_colors(P), 'mat', name='席')
         H.kit = Kit(); H._wall((1.0, -2.2), (1.0, 2.2), plz, plz + H.H + .3, .1); H.kit.emit(S)
         k.emit(S)
         # 案与器物：诗人面朝 -X，案在他前面
-        self.place = np.array(rz(np.pi / 2)); self.place[:3, 3] = (1.55, -1.38, plz + .012)
+        self.place = np.array(rz(np.pi)); self.place[:3, 3] = (2.0, -1.62, plz + .012)
         T = self.place
         def put(v, n, Mloc=np.eye(4)):
             M = T @ Mloc; return (v @ M[:3, :3].T + M[:3, 3]), n @ M[:3, :3].T
@@ -95,10 +95,10 @@ class Bashan:
         # 屋里的其余陈设：书箱、行囊、挂在墙上的蓑衣与斗笠（远行人的东西）
         k = Kit(); rng = self.rng
         def wp(x, y, z): return (T @ np.r_[x, y, z, 1])[:3]
-        k.box(wp(-.65, .45, .22), (.22, .32, .22), np.array(rz(np.pi / 2))[:3, :3], col=(70, 44, 30), kind='lacquer', name='书箱')
-        for i in range(5): k.box(wp(-.65, .45, .45 + i * .03), (.12, .18, .012), np.array(rz(np.pi / 2 + rng.normal(0, .1)))[:3, :3], col=(200, 186, 150), kind='letter', name='书')
+        k.box(wp(-.78, .15, .22), (.22, .32, .22), np.array(rz(np.pi))[:3, :3], col=(70, 44, 30), kind='lacquer', name='书箱')
+        for i in range(5): k.box(wp(-.78, .15, .45 + i * .03), (.12, .18, .012), np.array(rz(np.pi + rng.normal(0, .1)))[:3, :3], col=(200, 186, 150), kind='letter', name='书')
         k.emit(S)
         bundle = cached(('bundle', 1), lambda: mesh(__import__('sdf').displace(__import__('sdf').ellipsoid((0, 0, .14), (.24, .18, .15)), lambda P: __import__('sdf').fbm(P, .05, 2, 3) * .02), (-.3, -.25, -.02), (.3, .25, .32), .008))
-        v, f, n = bundle; P, N = put(v, n, np.array([[1, 0, 0, .75], [0, 1, 0, .55], [0, 0, 1, 0], [0, 0, 0, 1.]]))
+        v, f, n = bundle; P, N = put(v, n, np.array([[1, 0, 0, .7], [0, 1, 0, .05], [0, 0, 1, 0], [0, 0, 0, 1.]]))
         S.static(S.mesh(P, f, N, (120, 96, 70), 'cloth'))
         self.window = H.windows[[w['side'] for w in H.windows].index('R')]

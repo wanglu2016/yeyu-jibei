@@ -81,7 +81,7 @@ def interior(trim_t):
     brush = hp(rng.normal(0, 1, N), 2000) * (np.sin(2 * np.pi * t / .9 * 3) > .2) * ((t > 21.2) & (t < 25.3)) * .05
     out += lp(brush, 6000)
     # 烛芯：偶尔一声噼啪，S5 多一些
-    for t0, t1, r in ((21, 29, 1.2), (29, 35, 3), (35, 36.2, 4)):
+    for t0, t1, r in ((21, 29, 1.2), (29, 35, 3), (35, 36.4, 4)):
         for i in range(int((t1 - t0) * r)):
             tt = rng.uniform(t0, t1); s = hp(rng.normal(0, 1, int(SR * .01)), 3000) * np.exp(-np.arange(int(SR * .01)) / (SR * .002))
             place(out, s, tt, .25, rng.uniform(-.2, .2))
@@ -157,7 +157,7 @@ def guqin():
     return reverb(out[0], 3.0, .35), reverb(out[1], 3.0, .35)
 
 def build(path, shots=None):
-    trim = 36.2
+    trim = 36.4
     if shots: trim = json.load(open(shots))['trim']
     mix = rain_bed(None) * .22 + rain_events() * .8 + interior(trim) + crickets(35.4, 55.8) + room_tone(35, 56)
     gl, gr = guqin(); mix += np.stack([gl, gr]) * .9
