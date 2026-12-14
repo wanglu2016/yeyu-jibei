@@ -1,0 +1,6 @@
+build/
+*.bin
+*.bake*
+*.ppm
+__pycache__/
+src/yeyu
