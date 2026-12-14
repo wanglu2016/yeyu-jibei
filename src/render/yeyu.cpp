@@ -34,7 +34,7 @@ MatP MATS[32] = {
   {.07f, .045f, 0, 0, 0}, {.38f, .55f, 0, 0, 0}, {.3f, .7f, 0, 0, 0}, {.32f, .03f, 0, 0, .3f}, {.05f, .03f, 0, 0, 0}, {.75f, .02f, 0, 0, .1f},
   {.12f, .05f, 0, 0, 0}, {.1f, .05f, 0, 0, 0}, {.85f, .02f, .2f, .2f, 0}, {.35f, .04f, 0, 1, 0}, {.9f, .02f, 0, 0, 0}, {.9f, .02f, 0, 1, 0},
   {.9f, .02f, 0, 1, 0}, {.9f, .02f, 0, 0, 0}, {.3f, .045f, .4f, 0, 0}, {.5f, .03f, 0, 1, .25f}, {.03f, .03f, 0, 0, 0}, {.5f, .03f, 0, 0, 0}, {.5f, .03f, 0, 0, 0}, {.5f, .03f, 0, 0, 0}};
-constexpr int NCH = 4;
+constexpr int NCH = 6;
 struct Geo {
   vector<V> p, n, alb; vector<uint8_t> aux; vector<float> uv; vector<uint32_t> f; vector<uint16_t> kind; vector<int16_t> tex; vector<uint8_t> dyn;
   vector<float> ao; vector<float> G[NCH]; vector<V> H[NCH];
@@ -198,7 +198,7 @@ void bake(int q) {
       if (e > best[ch]) { best[ch] = e; Light L{}; L.type = ty; L.ch = ch;
         if (ty == 0) { L.pos = {P[0], P[1], P[2]}; L.rad = P[3]; }
         if (ty == 1) { L.pos = {P[0], P[1], P[2]}; L.u = {P[3], P[4], P[5]}; L.v = {P[6], P[7], P[8]}; }
-        if (ty == 2) { L.dir = unit(V{P[0], P[1], P[2]}); L.ang = P[3]; }
+        if (ty == 2) { L.dir = unit(V{P[0], P[1], P[2]}); L.ang = P[3]; L.pos = {P[9], P[10], P[11]}; L.rad = P[12]; }
         ref[ch] = L; has[ch] = true; }
     }
   }
@@ -215,9 +215,9 @@ void bake(int q) {
     S.ao[i] = lit / (float)nao;
     for (int c = 0; c < NCH; c++) if (has[c]) {
       auto& L = ref[c]; float g = 0;
-      if (L.type == 0) { V dl = L.pos - p; float dd = len(dl); if (dd > 14) continue; int ns = 4; for (int s = 0; s < ns; s++) { V q = L.pos + cosdir(unit(-dl), r.next(), r.next()) * (L.rad * .7f); V l = q - p; float d2 = dot(l, l), dl1 = sqrtf(d2); l = l / dl1; float cs = dot(l, n); if (cs <= 0) continue; if (!occ1(S.scene, p + n * .003f, l, 1e-3f, dl1 - L.rad)) g += cs / d2; } g /= ns; }
+      if (L.type == 0) { V dl = L.pos - p; float dd = len(dl); if (dd > 14) continue; int ns = 4; for (int s = 0; s < ns; s++) { V q = L.pos + cosdir(unit(-dl), r.next(), r.next()) * (L.rad * .7f); V l = q - p; float d2 = dot(l, l), dl1 = sqrtf(d2); l = l / dl1; float cs = dot(l, n); if (cs <= 0) continue; if (!occ1(S.scene, p + n * .003f, l, 1e-3f, dl1 - L.rad)) g += cs / max(d2, .0025f); } g /= ns; }
       if (L.type == 1) { V ln = unit(cross(L.u, L.v)); float area = 4 * len(cross(L.u, L.v)); if (len(L.pos - p) > 18) continue; int ns = 12; for (int s = 0; s < ns; s++) { V q = L.pos + L.u * (r.next() * 2 - 1) + L.v * (r.next() * 2 - 1) + ln * .02f; V l = q - p; float d2 = dot(l, l), dl1 = sqrtf(d2); l = l / dl1; float cs = dot(l, n), cl = dot(-l, ln); if (cs <= 0 || cl <= 0) continue; if (!occ1(S.scene, p + n * .003f, l, 1e-3f, dl1 - .03f)) g += cs * cl / d2; } g *= area / ns; }
-      if (L.type == 2) { int ns = 3; for (int s = 0; s < ns; s++) { V l = unit(L.dir + cosdir(L.dir, r.next(), r.next()) * L.ang); float cs = dot(l, n); if (cs <= 0) continue; if (!occ1(S.scene, p + n * .003f, l, 1e-3f, 200.f)) g += cs; } g /= ns; }
+      if (L.type == 2) { if (L.rad > 0 && len(p - L.pos) > L.rad) continue; int ns = 3; for (int s = 0; s < ns; s++) { V l = unit(L.dir + cosdir(L.dir, r.next(), r.next()) * L.ang); float cs = dot(l, n); if (cs <= 0) continue; if (!occ1(S.scene, p + n * .003f, l, 1e-3f, 200.f)) g += cs; } g /= ns; }
       S.G[c][i] = g;
     }
   }
@@ -225,7 +225,7 @@ void bake(int q) {
   int nind = q == 0 ? 8 : q == 1 ? 24 : 48;
   #pragma omp parallel for schedule(dynamic, 512)
   for (size_t i = 0; i < nv; i++) {
-    bool any = false; for (int c = 0; c < NCH; c++) if (has[c]) { if (ref[c].type == 2 || (ref[c].type == 0 && len(ref[c].pos - S.p[i]) < 12) || (ref[c].type == 1 && len(ref[c].pos - S.p[i]) < 16)) any = true; }
+    bool any = false; for (int c = 0; c < NCH; c++) if (has[c]) { if ((ref[c].type == 2 && (ref[c].rad <= 0 || len(ref[c].pos - S.p[i]) < ref[c].rad)) || (ref[c].type == 0 && len(ref[c].pos - S.p[i]) < 12) || (ref[c].type == 1 && len(ref[c].pos - S.p[i]) < 16)) any = true; }
     if (!any) continue;
     V p = S.p[i], n = S.n[i]; Rng r{(uint32_t)hash1(i * 13 + 5)}; V acc[NCH]; for (auto& a : acc) a = ZERO;
     for (int s = 0; s < nind; s++) {
@@ -323,11 +323,8 @@ float rainFloorAt(float x, float y) {
 }
 void bakeRainFloor() {
   // 自上而下的最高表面：雨落在它上面，屋檐下、室内无雨
-  rfc = .1f; float ext = 60; rfx0 = -ext; rfy0 = -ext; rfn = rfm = (int)(2 * ext / rfc);
-  // 只在场景主体范围内烘焙：取静态几何包围盒
-  V lo = {1e9, 1e9, 1e9}, hi = {-1e9, -1e9, -1e9}; for (auto& p : S.p) { lo = {min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)}; hi = {max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z)}; }
-  float cx = (lo.x + hi.x) * .5f, cy = (lo.y + hi.y) * .5f; (void)cx; (void)cy;
-  rfx0 = max(lo.x, -80.f); rfy0 = max(lo.y, -80.f); rfn = (int)((min(hi.x, 80.f) - rfx0) / rfc) + 1; rfm = (int)((min(hi.y, 80.f) - rfy0) / rfc) + 1;
+  // 只在今夜·巴山（原点附近 ±80 米）下雨
+  rfc = .1f; rfx0 = -80; rfy0 = -80; rfn = rfm = 1600;
   rainHF.assign((size_t)rfn * rfm, -1e9f);
   #pragma omp parallel for schedule(dynamic, 16)
   for (int j = 0; j < rfm; j++) for (int i = 0; i < rfn; i++) {
@@ -437,7 +434,7 @@ V direct(const SurfP& s, V d, Rng& r, bool cheap) {
   bool metal = s.kind == K_IRON || s.kind == K_BRONZE;
   for (auto& L : lights) {
     V l; float dist, E; V col;
-    if (L.type == 0) { if (L.col.x + L.col.y + L.col.z <= 0) continue; V q = L.pos + cosdir(unit(s.p - L.pos), r.next(), r.next()) * (L.rad * .8f); V dl = q - s.p; float d2 = dot(dl, dl); dist = sqrtf(d2); l = dl / dist; E = 1.f / d2; col = L.col; }
+    if (L.type == 0) { if (L.col.x + L.col.y + L.col.z <= 0) continue; V q = L.pos + cosdir(unit(s.p - L.pos), r.next(), r.next()) * (L.rad * .8f); V dl = q - s.p; float d2 = dot(dl, dl); dist = sqrtf(d2); l = dl / dist; E = 1.f / max(d2, .0004f); col = L.col; }
     else if (L.type == 1) { if (L.L.x + L.L.y + L.L.z <= 0) continue; V ln = unit(cross(L.u, L.v)); V q = L.pos + L.u * (r.next() * 2 - 1) + L.v * (r.next() * 2 - 1) + ln * .02f; V dl = q - s.p; float d2 = dot(dl, dl); dist = sqrtf(d2) - .03f; l = dl / sqrtf(d2); float cl = dot(-l, ln); if (cl <= 0) continue; E = cl * 4 * len(cross(L.u, L.v)) / d2; col = L.L; }
     else { if (L.col.x + L.col.y + L.col.z <= 0) continue; l = unit(L.dir + cosdir(L.dir, r.next(), r.next()) * L.ang); dist = 300; E = 1; col = L.col; }
     float nl = dot(s.n, l); float wrapR = 0, wrapG = 0, wrapB = 0;
@@ -458,6 +455,7 @@ V direct(const SurfP& s, V d, Rng& r, bool cheap) {
       c += (metal ? alb : ONE) * spec * (metal ? 3.f : 1.f);
       if (M.sheen > 0) c += alb * (M.sheen * powf(1 - max(0.f, dot(s.n, vdir)), 4.f) * nl * .6f);
     }
+    if (s.kind == K_WAX && L.type == 0) c = c * sm(.012f, .06f, dist);
     out += c * col * E;
   }
   return out;
@@ -495,7 +493,7 @@ V windowEmit(const SurfP& s, V d) {
   if (outside) {
     for (auto& L : lights) if (L.type == 0) {
       V dl = L.pos - s.p; float dd = len(dl); V l = dl / dd; if (dot(l, s.n) > 0) continue; // 光源在内侧
-      if (occluded(s.p - s.n * .006f, l, dd - L.rad)) continue;
+      if (dd > L.rad && occluded(s.p - s.n * .006f, l, dd - L.rad)) continue;
       ext += L.col * (-dot(l, s.n) / (dd * dd));
     }
     return ext * (MATS[K_WINDOW].trans / 3.14159f) * V{1.f, .86f, .66f};
@@ -522,7 +520,7 @@ V shadeSurf(const SurfP& s, V o, V d, Rng& r, int depth) {
   c = direct(s, d, r, depth > 0) + ambient(s, d, r, depth == 0);
   if (s.kind == K_WINDOW) c += windowEmit(s, d);
   if (s.kind == K_WAX) { // 蜡体在火焰下方透亮
-    for (auto& fl : flames) { float dd = len(s.p - (fl.base - V{0, 0, .004f})); c += V{1.f, .52f, .2f} * (fl.bright * .5f * expf(-dd / .008f)) * sm(.03f, .0f, fl.base.z - s.p.z); }
+    for (auto& fl : flames) { float dd = len(s.p - (fl.base - V{0, 0, .004f})); float lat = sqrtf(sq(s.p.x - fl.base.x) + sq(s.p.y - fl.base.y)); c += V{1.f, .5f, .18f} * (fl.bright * .12f * expf(-dd / .006f)) * sm(.02f, .0f, fl.base.z - s.p.z) * sm(.016f, .008f, lat); }
   }
   if (s.kind == K_WICK) { for (auto& fl : flames) { float dd = len(s.p - fl.base); c += V{1.f, .3f, .05f} * (fl.bright * 1.5f * fl.ember * expf(-dd / .004f)); } }
   // 反射：湿面、漆、釉、眼、墨

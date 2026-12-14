@@ -149,3 +149,15 @@ def scissors_tang(open_=0.0):
     f = union(bar, ring1, ring2, k=.003)
     f = union(f, bow, k=.003)
     return f
+
+def lantern(c, r=.15, h=.34):
+    """纸灯笼：竹骨纸面的圆筒，上下木圈，提绳。返回 [(p,f,n,col,kind)]；纸面用 window 材质（透光）。"""
+    c = np.asarray(c, float); out = []
+    prof = [(r * .55, -h / 2), (r * .9, -h * .42), (r, -h * .25), (r, h * .25), (r * .9, h * .42), (r * .55, h / 2)]
+    P, F, N = lathe(prof, c, 40)
+    rib = 1 - .06 * (np.abs(np.sin(np.arctan2(P[:, 1] - c[1], P[:, 0] - c[0]) * 12)) < .12)
+    out.append((P, F, N, np.outer(rib, [236, 214, 170]), 'window'))
+    for z, rr in ((-h / 2, r * .58), (h / 2, r * .58)):
+        P, F, N = lathe([(rr - .012, z - .015), (rr + .012, z - .015), (rr + .012, z + .015), (rr - .012, z + .015)], c, 24)
+        out.append((P, F, N, (70, 40, 26), 'wood'))
+    return out

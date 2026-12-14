@@ -64,6 +64,9 @@ def build(params):
     if sex == 'male':
         T += [('universal-male-young-averagemuscle-minweight', young * slim), ('universal-male-old-averagemuscle-minweight', old * slim),
               ('asian-male-young', young), ('asian-male-old', old)]
+    elif sex == 'neutral':   # 男女各半：西窗对坐的「君」，留白
+        T += [('universal-male-young-averagemuscle-minweight', .5 * slim), ('universal-female-young-averagemuscle-minweight', .5 * slim),
+              ('asian-male-young', .5 * young), ('asian-male-old', .5 * old), ('asian-female-young', .5)]
     else:
         T += [('universal-female-young-averagemuscle-minweight', slim), ('asian-female-young', 1.0)]
     V0, faces = load_base()
@@ -73,8 +76,8 @@ def build(params):
     body = [(i, f) for i, (g, f) in enumerate(faces) if g == 'body']
     out = {}
     # ---------- 头：颈根以上
-    yn = J['neck01____head'][1]; ycut = yn - .9
-    hq = [f for _, f in body if all(V[k][1] > ycut and (V[k][1] > yn - .1 or abs(V[k][0]) < .75) for k in f)]
+    yn = J['neck01____head'][1]; ycut = yn - .45
+    hq = [f for _, f in body if all(V[k][1] > ycut and (V[k][1] > yn + .15 or abs(V[k][0]) < .58) for k in f)]
     hv = sorted(set(k for f in hq for k in f)); remap = {k: i for i, k in enumerate(hv)}
     quads = [[remap[k] for k in f] for f in hq]
     headbones = {'head': ['head'] + [b for b in wts if b.startswith(('oris', 'levator', 'temporalis', 'risorius', 'special', 'orbicularis01', 'orbicularis02', 'tongue', 'eye'))],

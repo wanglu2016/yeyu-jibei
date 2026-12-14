@@ -21,7 +21,7 @@ def uvsphere(c, r, nu=40, nv=28):
     F = np.concatenate([np.stack([a, a + nu, b], 1), np.stack([b, a + nu, b + nu], 1)])
     return (np.asarray(c) + d * r).astype('f4'), F.astype('i4'), d.astype('f4')
 
-VERSION = 13
+VERSION = 18
 
 class Person:
     """params: name, skin, robe(颜色), lining, belt, futou, scale, face(脸型参数), seed"""
@@ -140,7 +140,7 @@ class Person:
         c4 *= (1 + .05 * fbm(v4, .02, 2, 5))[:, None]
         c4 *= (1 - .08 * np.clip((.1 - v4[:, 2]) / .1, 0, 1))[:, None]
         self.add('袍', v4, f4, n4, c4, P.get('robe_kind', 'cloth'), 0, self.w_robe(v4))
-        for nm, sd, col, kd in (('领', collar, P.get('collar', rc * .8), 'cloth'), ('中单', inner, P.get('lining', (214, 206, 188)), 'cloth'), ('带', belt, P.get('belt', (40, 30, 24)), 'cloth')):
+        for nm, sd, col, kd in (('领', collar, P.get('collar', rc * .8), 'cloth'), ('中单', inner, P.get('lining', (214, 206, 188)), 'cloth'), ('带', belt, P.get('belt', (52, 34, 24)), 'lacquer')):
             v5, f5, n5 = cached((nm, VERSION, P.get('scale', 1)), lambda sd=sd: mesh(sd, (-.25, -.25, .4), (.25, .25, .86), .002))
             self.add(nm, v5, f5, n5, np.array(col, float), kd, 0, self.w_robe(v5) if nm == '带' else self.w_collar(v5))
         # 手：MakeHuman 的手，从它的腕关节坐标系换到本作的手坐标系
@@ -218,7 +218,7 @@ class Person:
         for s in (1, -1):   # 八字须
             for i in range(520):
                 u = rng.uniform(0, 1) ** .8; x = s * (.002 + .02 * u); z = mz + .011 - .004 * u + rng.uniform(-.002, .002)
-                roots.append(root(x, z)); dirs.append((s * (.6 + .4 * u), -.45, -.5 - .5 * u)); lens.append(.01 + .013 * u + rng.uniform(0, .004))
+                roots.append(root(x, z)); dirs.append((s * (.35 + .3 * u), -.35, -.8 - .4 * u)); lens.append(.009 + .011 * u + rng.uniform(0, .003))
         cz = mz - .036
         clumps = rng.uniform(-1, 1, 40)
         for i in range(1100):   # 颏下山羊须，成绺

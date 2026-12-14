@@ -215,18 +215,22 @@ def robe_sdf(L, p):
     body = union(torso, lower, k=.07)
     # 袖：上臂到腕，腕口略放宽，袖底垂一片
     def sleeve(sh, el, wr, side):
-        up = cone(sh, el, .056, .062); fo = cone(el, wr + (wr - el) * .08, .064, .074)
+        up = cone(sh, el, .052 if p.get('nofolds') else .056, .058 if p.get('nofolds') else .062); fo = cone(el, wr + (wr - el) * .08, .06 if p.get('nofolds') else .064, .068 if p.get('nofolds') else .074)
         hang = cone(el + [0, -.01, -.045], wr + [0, .005, -.06], .042, .036)
         return union(up, fo, hang, k=.03)
     sR = sleeve(L['shR'], L['elR'], L['wrR'], -1); sL = sleeve(L['shL'], L['elL'], L['wrL'], 1)
     robe = union(body, sR, sL, k=.014)
-    # 袖口掏空，让手腕从袖中伸出
+    # 袖口掏空，让手腕从袖中伸出（布料模拟时 p['loose'] 把整件放松一圈）
+    if p.get('loose'): robe = offset(robe, p['loose'])
     def cuff(el, wr):
         d = (wr - el) / np.linalg.norm(wr - el)
         return cone(wr - d * .07, wr + d * .2, .05, .056)
     holes = union(cuff(L['elR'], L['wrR']), cuff(L['elL'], L['wrL']))
     robe = sub(robe, holes, .006)
     robe = inter(robe, lambda P: -P[:, 2] + .0015, 0)  # 不低于地面
+    if p.get('nofolds'):
+        robe = inter(robe, lambda P: -P[:, 2] + .0015, 0)
+        return robe, None, None, None
     # 衣褶：少而大的褶。先把褶线投到袍面上，再用「中间隆起、两侧凹下」的截面沿线推拉。
     base = robe
     rng = np.random.default_rng(p.get('seed', 7))
@@ -240,19 +244,22 @@ def robe_sdf(L, p):
             else: b = m
         return q + d * ((a + b) / 2)
     curves = []  # (点列, 振幅, 宽度)
-    # 胸前到腰带的竖褶
-    for x0 in rng.uniform(-.11, .11, 6):
-        pts = [project((x0 + rng.normal(0, .006), .1, z), (0, -1, 0), 0, .3) for z in np.linspace(.70, .5, 6)]
-        curves.append((pts, rng.uniform(.0035, .0055), rng.uniform(.012, .02)))
+    # 胸前：从肩线垂到腰带的几道长褶（不和横褶交叉）
+    zb = L['lumbar'][2] + .095
+    for x0, amp in ((-.085, .0035), (-.03, .0028), (.04, .003), (.095, .0035)):
+        x0 = x0 + rng.normal(0, .008)
+        pts = [project((x0 + (z - .7) * .08 * np.sign(x0), .1, z), (0, -1, 0), 0, .3) for z in np.linspace(.71, zb + .035, 6)]
+        curves.append((pts, amp, rng.uniform(.016, .022)))
     # 背后竖褶
-    for x0 in rng.uniform(-.12, .12, 4):
-        pts = [project((x0, .0, z), (0, 1, 0), 0, .3) for z in np.linspace(.72, .5, 5)]
-        curves.append((pts, rng.uniform(.003, .005), rng.uniform(.014, .022)))
-    # 腰带上方的横向堆褶
-    for k in range(5):
-        a0 = rng.uniform(-1.4, 1.4); z = .5 + rng.uniform(.0, .03)
-        pts = [project((0, .07, z), (np.sin(a), -np.cos(a), 0), 0, .3) for a in np.linspace(a0 - .35, a0 + .35, 5)]
-        curves.append((pts, .004, .01))
+    for x0 in (-.09, -.02, .07):
+        pts = [project((x0 + rng.normal(0, .01), .0, z), (0, 1, 0), 0, .3) for z in np.linspace(.72, zb + .03, 5)]
+        curves.append((pts, rng.uniform(.003, .0045), rng.uniform(.016, .024)))
+    # 腰带勒出的短褶：在带上下各一小段，放射状
+    for a0 in np.linspace(-2.6, 2.6, 16) + rng.normal(0, .06, 16):
+        dirn = (np.sin(a0), -np.cos(a0) * .85, 0)
+        for dz, ln in ((.012, .05), (-.012, -.06)):
+            pts = [project((0, L['lumbar'][1], zb + dz + t * ln), dirn, 0, .3) for t in np.linspace(0, 1, 4)]
+            curves.append((pts, .0032, .007))
     # 膝上放射褶：膝头到胯、膝头到地
     for side in ('R', 'L'):
         kn = L['knee' + side]; hp = L['hip' + side]
@@ -282,10 +289,10 @@ def robe_sdf(L, p):
         ua = el - sh; fa = wr - el
         out = -1 if side == 'R' else 1  # e1 指向 -X：右臂外侧 th≈0，左臂外侧 th≈π
         th_out = 0.0 if side == 'R' else np.pi
-        for k in range(2):
-            th = th_out + rng.uniform(-.5, .5)
-            pts = [onsleeve(sh + ua * u, ua, th + .15 * u) for u in np.linspace(.15, .85, 5)]
-            curves.append((pts, rng.uniform(.003, .0045), .016))
+        for k in range(1):
+            th = th_out + rng.uniform(-.3, .3)
+            pts = [onsleeve(sh + ua * u, ua, th + .15 * u) for u in np.linspace(.25, .85, 5)]
+            curves.append((pts, .0028, .018))
         for k in range(5):  # 肘弯月牙褶：在前臂上侧（th≈-π/2），斜着跨过
             u0 = .03 + k * .055 + rng.uniform(0, .02); tilt = rng.uniform(.04, .09) * (1 if k % 2 else -1)
             pts = [onsleeve(el + fa * (u0 + tilt * (th + np.pi / 2)), fa, th) for th in np.linspace(-np.pi / 2 - .9, -np.pi / 2 + .9, 6)]
@@ -298,22 +305,24 @@ def robe_sdf(L, p):
             a0 = rng.uniform(-np.pi, np.pi)
             pts = [onsleeve(el + fa * (u + .02 * np.sin(th * 2)), fa, th) for th in np.linspace(a0, a0 + 3.6, 9)]
             curves.append((pts, .0028, .008))
-    segs = []
+    CV = []
     for pts, amp, w in curves:
-        for i in range(len(pts) - 1):
-            taper = np.sin(np.pi * (i + .5) / (len(pts) - 1)) ** .6
-            segs.append((A(pts[i]), A(pts[i + 1]), amp * taper, w))
-    SA = np.array([s_[0] for s_ in segs]); SB = np.array([s_[1] for s_ in segs]); SAMP = np.array([s_[2] for s_ in segs]); SW = np.array([s_[3] for s_ in segs])
+        pts = np.array(pts, float); seg = np.linalg.norm(np.diff(pts, axis=0), axis=1); cum = np.r_[0, np.cumsum(seg)]
+        CV.append((pts, cum / max(cum[-1], 1e-9), amp, w, pts.min(0) - 3 * w, pts.max(0) + 3 * w))
     def folds(P):
         v = np.zeros(len(P))
-        for a, b, amp, w in zip(SA, SB, SAMP, SW):
-            lo = np.minimum(a, b) - 3 * w; hi = np.maximum(a, b) + 3 * w
+        for pts, cum, amp, w, lo, hi in CV:
             m = np.all((P > lo) & (P < hi), 1)
             if not m.any(): continue
-            Q = P[m]; ab = b - a; t = np.clip(((Q - a) @ ab) / (ab @ ab), 0, 1); r = np.linalg.norm(Q - (a + t[:, None] * ab), axis=1)
-            s2 = (r / w) ** 2
-            v[m] += -amp * (1 - s2) * np.exp(-s2 / 2)
-        v += fbm(P, .03, 2, 31) * .0012 + fbm(P, .005, 2, 3) * .0002
+            Q = P[m]; best = np.full(len(Q), 1e9); tb = np.zeros(len(Q))
+            for i in range(len(pts) - 1):
+                a_, b_ = pts[i], pts[i + 1]; ab = b_ - a_; t = np.clip(((Q - a_) @ ab) / max(ab @ ab, 1e-12), 0, 1)
+                r = np.linalg.norm(Q - (a_ + t[:, None] * ab), axis=1); better = r < best
+                best = np.where(better, r, best); tb = np.where(better, cum[i] + t * (cum[i + 1] - cum[i]), tb)
+            s2 = (best / w) ** 2; taper = np.sin(np.pi * np.clip(tb, 0, 1)) ** .6
+            v[m] += -amp * taper * (1 - s2) * np.exp(-s2 / 2)
+        zb_ = L['lumbar'][2] + .095; rr = np.hypot(P[:, 0], (P[:, 1] - L['lumbar'][1]) / .82)
+        v += -.007 * np.exp(-((P[:, 2] - zb_ - .028) / .018) ** 2) * (rr < .24) + .004 * np.exp(-((P[:, 2] - zb_) / .01) ** 2) * (rr < .24)
         return v
     robe = displace(robe, folds)
     # 圆领袍右衽：领右侧向右腋下的一道叠边
@@ -322,13 +331,21 @@ def robe_sdf(L, p):
         ab = b - a; t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1); q = a + t[:, None] * ab
         d = np.linalg.norm((P - q)[:, :2], axis=1); return -.0028 * np.exp(-(d / .006) ** 2) * (np.abs(P[:, 2] - q[:, 2]) < .03)
     robe = displace(robe, placket)
-    collar = torus_xy(L['neck'] + [0, -.012, -.012], .072, .0125, 1.0, 1.1, tilt=-.32)
-    inner = torus_xy(L['neck'] + [0, -.012, .0], .058, .007, 1.0, 1.08, tilt=-.32)
-    belt = torus_xy(L['lumbar'] + [0, -.004, .095], .155, .0105, 1.0, .82, tilt=.05)
+    # 圆领：贴颈立起的一圈领边（高约 3.5 厘米、厚 7 毫米），前低后高；里面露一线白色中单领
+    nc = L['neck'] + [0, -.004, .012]; Rt = rotm(-.28, 0, 0)
+    def band(r, half_h, t, dz=0.0):
+        def f(P):
+            q = (P - nc - [0, 0, dz]) @ Rt; rr = np.sqrt((q[:, 0] / 1.0) ** 2 + (q[:, 1] / 1.12) ** 2)
+            d1 = np.abs(rr - r) - t; d2 = np.abs(q[:, 2]) - half_h
+            return np.minimum(np.maximum(d1, d2), 0) + np.sqrt(np.maximum(d1, 0) ** 2 + np.maximum(d2, 0) ** 2) - .002
+        return f
+    collar = band(.0595, .018, .0075)
+    inner = band(.0525, .013, .0016, .006)
+    belt = torus_xy(L['lumbar'] + [0, -.004, .095], .153, .0068, 1.0, .82, tilt=.05)
     # 带銙：前面一排方形小牌
     for k in range(-4, 5):
         ang = k * .22; cx = np.sin(ang) * .157; cy = L['lumbar'][1] - .004 - np.cos(ang) * .157 * .82
-        belt = union(belt, box((cx, cy, L['lumbar'][2] + .095 + .05 * .05), (.011, .004, .012), rotm(0, 0, -ang), rad=.002))
+        belt = union(belt, box((cx, cy - .003, L['lumbar'][2] + .095), (.009, .003, .01), rotm(0, 0, -ang), rad=.0015))
     return robe, collar, inner, belt
 
 # ---------------------------------------------------------------- 幞头
@@ -410,3 +427,21 @@ def beard(rng, style='scholar'):
             roots.append((x, y, z)); dirs.append((s * 1, -.25, .25 - .4 * u)); lens.append(.006 + .004 * rng.uniform(0, 1))
     ep, ef, en = strands(roots, dirs, lens, .00022, rng, curl=.02, gravity=.05, segs=3)
     return (bp, bf, bn), (ep, ef, en)
+
+
+def body_sdf(L):
+    """布料模拟用的身体代理（碰撞体）：比袍瘦，手臂、腿是圆锥，手是椭球。"""
+    chest = ellipsoid(L['chest'] + [0, .012, .02], (.132, .092, .15))
+    belly = ellipsoid(L['lumbar'] + [0, .0, .07], (.128, .098, .11))
+    hips = ellipsoid(L['pelvis'] + [0, .015, -.02], (.158, .13, .09))
+    sh = union(cone(L['neck'] + [0, 0, -.03], L['shR'] + [0, 0, -.015], .05, .043), cone(L['neck'] + [0, 0, -.03], L['shL'] + [0, 0, -.015], .05, .043), k=.03)
+    neck = cone(L['neck'] + [0, .005, -.05], L['neck'] + [0, -.004, .08], .056, .048)
+    torso = union(chest, belly, hips, sh, neck, k=.05)
+    legs = union(cone(L['hipR'] + [0, .02, 0], L['kneeR'] + [0, 0, .01], .075, .055), cone(L['hipL'] + [0, .02, 0], L['kneeL'] + [0, 0, .01], .075, .055),
+                 cone(L['kneeR'], L['ankleR'] + [0, 0, .0], .05, .045), cone(L['kneeL'], L['ankleL'] + [0, 0, .0], .05, .045), k=.04)
+    arms = []
+    for s_ in ('R', 'L'):
+        shp, el, wr = L['sh' + s_], L['el' + s_], L['wr' + s_]
+        d = (wr - el) / np.linalg.norm(wr - el)
+        arms += [cone(shp, el, .046, .038), cone(el, wr, .038, .029), ellipsoid(wr + d * .06 + [0, 0, -.01], (.03, .05, .02))]
+    return union(torso, legs, *arms, k=.03)
