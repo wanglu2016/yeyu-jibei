@@ -68,7 +68,8 @@ def encode(video, wav, out, shots_json, online=0, crf=16, preset='slow'):
     subprocess.check_call(args); return out
 
 if __name__ == '__main__':
-    a = sys.argv[1:]; online = 0
+    a = sys.argv[1:]; online = 0; crf = None
     if '--online' in a: i = a.index('--online'); online = int(a[i + 1]); a = a[:i] + a[i + 2:]
+    if '--crf' in a: i = a.index('--crf'); crf = int(a[i + 1]); a = a[:i] + a[i + 2:]   # 4K 成片要控制体积时用
     sj = a[3] if len(a) > 3 else os.path.join(os.path.dirname(a[0]), 'scene_shots.json')
-    encode(a[0], a[1], a[2], sj, online, crf=16 if not online else 22, preset='slow' if not online else 'medium'); print('wrote', a[2])
+    encode(a[0], a[1], a[2], sj, online, crf=crf if crf else 16 if not online else 22, preset='slow' if not online else 'medium'); print('wrote', a[2])
