@@ -21,7 +21,7 @@ def uvsphere(c, r, nu=40, nv=28):
     F = np.concatenate([np.stack([a, a + nu, b], 1), np.stack([b, a + nu, b + nu], 1)])
     return (np.asarray(c) + d * r).astype('f4'), F.astype('i4'), d.astype('f4')
 
-VERSION = 11
+VERSION = 13
 
 class Person:
     """params: name, skin, robe(颜色), lining, belt, futou, scale, face(脸型参数), seed"""

@@ -227,26 +227,93 @@ def robe_sdf(L, p):
     holes = union(cuff(L['elR'], L['wrR']), cuff(L['elL'], L['wrL']))
     robe = sub(robe, holes, .006)
     robe = inter(robe, lambda P: -P[:, 2] + .0015, 0)  # 不低于地面
-    # 衣褶：脊状噪声做出布褶的棱。躯干与膝前是竖褶，袖上是环褶（肘、腕处密），腰带上方横向堆褶
-    def ridge(x): return 1 - np.abs(x) * 2.2
-    arms = [(L['shR'], L['elR'], L['wrR']), (L['shL'], L['elL'], L['wrL'])]
+    # 衣褶：少而大的褶。先把褶线投到袍面上，再用「中间隆起、两侧凹下」的截面沿线推拉。
+    base = robe
+    rng = np.random.default_rng(p.get('seed', 7))
+    def project(q, d, lo=-.02, hi=.25):
+        q = A(q); d = A(d) / np.linalg.norm(d)
+        a, b = lo, hi  # 沿 d 方向找 base=0
+        fa = base((q + d * a)[None])[0]
+        for _ in range(28):
+            m = (a + b) / 2; fm = base((q + d * m)[None])[0]
+            if (fm > 0) == (fa > 0): a, fa = m, fm
+            else: b = m
+        return q + d * ((a + b) / 2)
+    curves = []  # (点列, 振幅, 宽度)
+    # 胸前到腰带的竖褶
+    for x0 in rng.uniform(-.11, .11, 6):
+        pts = [project((x0 + rng.normal(0, .006), .1, z), (0, -1, 0), 0, .3) for z in np.linspace(.70, .5, 6)]
+        curves.append((pts, rng.uniform(.0035, .0055), rng.uniform(.012, .02)))
+    # 背后竖褶
+    for x0 in rng.uniform(-.12, .12, 4):
+        pts = [project((x0, .0, z), (0, 1, 0), 0, .3) for z in np.linspace(.72, .5, 5)]
+        curves.append((pts, rng.uniform(.003, .005), rng.uniform(.014, .022)))
+    # 腰带上方的横向堆褶
+    for k in range(5):
+        a0 = rng.uniform(-1.4, 1.4); z = .5 + rng.uniform(.0, .03)
+        pts = [project((0, .07, z), (np.sin(a), -np.cos(a), 0), 0, .3) for a in np.linspace(a0 - .35, a0 + .35, 5)]
+        curves.append((pts, .004, .01))
+    # 膝上放射褶：膝头到胯、膝头到地
+    for side in ('R', 'L'):
+        kn = L['knee' + side]; hp = L['hip' + side]
+        for k in range(5):
+            t = rng.uniform(.2, .95); a = (rng.uniform(-.6, .6))
+            q0 = kn + [0, .03, .07]; q1 = hp + [np.sign(kn[0]) * a * .08, -.02, .12]
+            pts = [project(q0 + (q1 - q0) * u + [0, 0, .25], (0, 0, -1), 0, .4) for u in np.linspace(.05, t, 5)]
+            curves.append((pts, rng.uniform(.004, .007), rng.uniform(.014, .024)))
+        for k in range(4):
+            a = rng.uniform(-1.0, 1.0)
+            pts = [project(kn + [np.sign(kn[0]) * a * .08 * u, -.05 - .1 * u, .2], (0, 0, -1), 0, .4) for u in np.linspace(0, 1, 5)]
+            curves.append((pts, rng.uniform(.004, .007), rng.uniform(.012, .02)))
+    # 地上的袍裾：向外的放射褶
+    for k in range(10):
+        a = rng.uniform(-2.6, 2.6); c0 = np.array([0, -.2, .0])
+        pts = [project(c0 + [np.sin(a) * r, -np.cos(a) * r * 1.1, .2], (0, 0, -1), 0, .4) for r in np.linspace(.2, .32, 4)]
+        curves.append((pts, rng.uniform(.003, .005), rng.uniform(.01, .016)))
+    # 袖：上臂外侧两道顺臂长褶；肘弯（朝上的一侧）几道斜向的月牙褶；前臂下方垂坠的长褶；腕口上方两道不完整的环
+    for side in ('R', 'L'):
+        sh, el, wr = L['sh' + side], L['el' + side], L['wr' + side]; sx = np.sign(sh[0])
+        def frame(axis):
+            axis = axis / np.linalg.norm(axis); e1 = np.cross(axis, [0, 0, 1.]); e1 /= np.linalg.norm(e1); e2 = np.cross(axis, e1)
+            if e2[2] > 0: e2 = -e2
+            return axis, e1, e2   # e2 朝下
+        def onsleeve(c, axis, th):
+            a_, e1, e2 = frame(axis); return project(c, e1 * np.cos(th) + e2 * np.sin(th), 0, .2)
+        ua = el - sh; fa = wr - el
+        out = -1 if side == 'R' else 1  # e1 指向 -X：右臂外侧 th≈0，左臂外侧 th≈π
+        th_out = 0.0 if side == 'R' else np.pi
+        for k in range(2):
+            th = th_out + rng.uniform(-.5, .5)
+            pts = [onsleeve(sh + ua * u, ua, th + .15 * u) for u in np.linspace(.15, .85, 5)]
+            curves.append((pts, rng.uniform(.003, .0045), .016))
+        for k in range(5):  # 肘弯月牙褶：在前臂上侧（th≈-π/2），斜着跨过
+            u0 = .03 + k * .055 + rng.uniform(0, .02); tilt = rng.uniform(.04, .09) * (1 if k % 2 else -1)
+            pts = [onsleeve(el + fa * (u0 + tilt * (th + np.pi / 2)), fa, th) for th in np.linspace(-np.pi / 2 - .9, -np.pi / 2 + .9, 6)]
+            curves.append((pts, rng.uniform(.004, .006) * (1 - k * .12), rng.uniform(.009, .012)))
+        for k in range(3):  # 前臂下方垂坠的长褶
+            th = np.pi / 2 + rng.uniform(-.7, .7)
+            pts = [onsleeve(el + fa * u, fa, th) for u in np.linspace(.1, .9, 6)]
+            curves.append((pts, rng.uniform(.0035, .005), rng.uniform(.014, .02)))
+        for u in (.8, .9):  # 腕口上方的两道不完整的环
+            a0 = rng.uniform(-np.pi, np.pi)
+            pts = [onsleeve(el + fa * (u + .02 * np.sin(th * 2)), fa, th) for th in np.linspace(a0, a0 + 3.6, 9)]
+            curves.append((pts, .0028, .008))
+    segs = []
+    for pts, amp, w in curves:
+        for i in range(len(pts) - 1):
+            taper = np.sin(np.pi * (i + .5) / (len(pts) - 1)) ** .6
+            segs.append((A(pts[i]), A(pts[i + 1]), amp * taper, w))
+    SA = np.array([s_[0] for s_ in segs]); SB = np.array([s_[1] for s_ in segs]); SAMP = np.array([s_[2] for s_ in segs]); SW = np.array([s_[3] for s_ in segs])
     def folds(P):
-        z = P[:, 2]
-        n1 = fbm(P * A([1, 1, .14]), .05, 3, 31)
-        v = np.clip(ridge(n1), -1, 1) * .0055 * np.clip((.8 - z) / .3, .35, 1)
-        v += np.exp(-((z - .5) / .03) ** 2) * fbm(P * A([.2, .2, 1]), .018, 2, 41) * .007
-        for sh, el, wr in arms:
-            for a, b, inner in ((sh, el, 0), (el, wr, 1)):
-                ab = b - a; Lb = np.linalg.norm(ab); u = ab / Lb; t = np.clip((P - a) @ u, -.02, Lb + .02); q = a + t[:, None] * u
-                rv = P - q; r = np.linalg.norm(rv, axis=1) + 1e-9
-                e1 = np.cross(u, [0, 0, 1.]); e1 /= np.linalg.norm(e1); e2 = np.cross(u, e1)
-                phi = np.arctan2(rv @ e2, rv @ e1)
-                near = np.clip((.105 - r) / .03, 0, 1)
-                C = np.stack([t / .035, np.cos(phi) * .9, np.sin(phi) * .9], 1)
-                n = fbm(C, 1.0, 2, 61 + inner)
-                elbow = np.exp(-((t - (Lb if inner == 0 else 0)) / .07) ** 2) * (1.6 + .8 * (phi < 0))
-                v += near * np.clip(ridge(n), -1, 1) * (.0022 + .0035 * elbow)
-        v += fbm(P, .0045, 2, 3) * .00025
+        v = np.zeros(len(P))
+        for a, b, amp, w in zip(SA, SB, SAMP, SW):
+            lo = np.minimum(a, b) - 3 * w; hi = np.maximum(a, b) + 3 * w
+            m = np.all((P > lo) & (P < hi), 1)
+            if not m.any(): continue
+            Q = P[m]; ab = b - a; t = np.clip(((Q - a) @ ab) / (ab @ ab), 0, 1); r = np.linalg.norm(Q - (a + t[:, None] * ab), axis=1)
+            s2 = (r / w) ** 2
+            v[m] += -amp * (1 - s2) * np.exp(-s2 / 2)
+        v += fbm(P, .03, 2, 31) * .0012 + fbm(P, .005, 2, 3) * .0002
         return v
     robe = displace(robe, folds)
     # 圆领袍右衽：领右侧向右腋下的一道叠边
