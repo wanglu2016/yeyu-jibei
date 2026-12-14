@@ -4,3 +4,4 @@ build/
 *.ppm
 __pycache__/
 src/yeyu
+web/node_modules
