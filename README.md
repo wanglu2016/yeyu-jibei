@@ -21,10 +21,10 @@
 
 | 成果 | 文件 | 说明 |
 |---|---|---|
-| 短片（4K） | `download/yeyu-jibei-4k.mp4.part*` | 3840×2160，24 帧/秒，60 秒，H.264；GitHub 单文件不能超过 100 MB，所以切成几段，合并方法见下 |
+| 短片（4K） | `download/yeyu-jibei-4k.mp4.part1–3` | 3840×2160，24 帧/秒，60 秒，H.264，带竖排字幕与声音；GitHub 单文件不能超过 100 MB，所以切成三段，合并方法见下 |
 | 短片（在线版） | `video/yeyu-jibei-720p.mp4` | 1280×720，网页和视频页用这个 |
 | 立轴 | `scroll/yeyu-jibei-scroll.jpg`、`scroll/yeyu-jibei-scroll-raw.png` | 装裱好的整幅；未装裱的画心原图 |
-| Blender 工程 | `download/yeyu-jibei.blend.part*` | 两处场景、三个带骨架的人、全片动画、九个镜头标记、灯、打包的声音；按 F12 用 Cycles 渲染当前帧 |
+| Blender 工程 | `download/yeyu-jibei.blend.part1–2` | 两处场景、三个带骨架的人、全片动画、九个镜头标记、灯、打包的声音；按 F12 用 Cycles 渲染当前帧 |
 | 交互网页 | `index.html` | 标准、轻量两档 WebGL，加上无 WebGL 时的兼容模式；手机能用 |
 
 ### 合并分段下载的文件
@@ -37,9 +37,17 @@ sha256sum -c SHA256SUMS.txt
 ```
 Windows（命令提示符）：
 ```
-copy /b yeyu-jibei-4k.mp4.part1+yeyu-jibei-4k.mp4.part2+yeyu-jibei-4k.mp4.part3+yeyu-jibei-4k.mp4.part4 yeyu-jibei-4k.mp4
+copy /b yeyu-jibei-4k.mp4.part1+yeyu-jibei-4k.mp4.part2+yeyu-jibei-4k.mp4.part3 yeyu-jibei-4k.mp4
+copy /b yeyu-jibei.blend.part1+yeyu-jibei.blend.part2 yeyu-jibei.blend
 ```
-（分段的实际个数见 `download/` 目录。）校验值在 `download/SHA256SUMS.txt`。
+4K 片合并后 213 MB（H.264，约 28 Mbps）；Blender 工程合并后 169 MB。校验值在 `download/SHA256SUMS.txt`。
+
+下载直链：
+- 4K 片：[part1](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei-4k.mp4.part1)、[part2](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei-4k.mp4.part2)、[part3](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei-4k.mp4.part3)
+- Blender 工程：[part1](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei.blend.part1)、[part2](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei.blend.part2)
+- 720p 在线版：[yeyu-jibei-720p.mp4](https://github.com/wanglu2016/yeyu-jibei/raw/main/video/yeyu-jibei-720p.mp4)
+- 立轴：[装裱版](https://github.com/wanglu2016/yeyu-jibei/raw/main/scroll/yeyu-jibei-scroll.jpg)、[画心原图](https://github.com/wanglu2016/yeyu-jibei/raw/main/scroll/yeyu-jibei-scroll-raw.png)
+- 离线网页：[yeyu-jibei-site.zip](https://github.com/wanglu2016/yeyu-jibei/raw/main/download/yeyu-jibei-site.zip)
 
 ## 短片
 
@@ -101,7 +109,7 @@ copy /b yeyu-jibei-4k.mp4.part1+yeyu-jibei-4k.mp4.part2+yeyu-jibei-4k.mp4.part3+
 
 **做到了**
 - **两个时空**：巴山与西窗两处完整场景同在一个世界坐标里，影片在两处之间剪接；网页可以把两处的同一时刻并排看（同刻双窗）。
-- **光追成片**：60 秒 4K 全部由自写的 CPU 光线追踪器渲染。
+- **光追成片**：60 秒 4K 全部由自写的 CPU 光线追踪器渲染。在 2 核、无显卡的机器上实测每帧 4.8–21 秒（雨中外景最慢，西窗月最快），1440 帧共约 4.5 小时，分九段渲染、可续跑。
   - 光：烛光与灯笼的软阴影；窗纸透光，透出写信人的影子。
   - 雨与水：雨丝、湿瓦与湿石的反光、池面雨点涟漪。
   - 烛焰：体积焰。
@@ -116,6 +124,8 @@ copy /b yeyu-jibei-4k.mp4.part1+yeyu-jibei-4k.mp4.part2+yeyu-jibei-4k.mp4.part3+
   - 写作年代与「寄北」「寄内」的争论，两说并列。
 
 **还差**
+- **S4 近景的额头**：写信人的额头在幞头下沿附近有一块明暗接缝，4K 近景里看得出来，原因还没查清；另外 S2 芭蕉镜头前景叶子偏暗，S3 雨中的池面偏青白。
+- **漫游时的留白**：影片里君只露背影和手，但网页漫游可以自由绕到君的正面。
 - **人物仍偏「模型感」**：袍子是手做的结构化衣褶，不是布料模拟，近看偏硬；皮肤有次表面散射，但没有细的汗毛与皮下血色变化。要更好，需要能自碰撞的布料模拟（Blender cloth 加自碰撞，或 Marvelous Designer），每个镜头几小时。
 - **远景**：S1 是雨夜的远山，只能靠雾的层次撑。山上的树是团簇树冠，远看可以，近看不如溪山的崖壁和林木细。
 - **网页与影片的差距**：网页用 three.js 光栅化，没有光追的透光窗纸、体积焰和雨中反光。标准档 59 MB、轻量档 25 MB。只在本机用 Chrome 的软件渲染（swiftshader）测过桌面与手机尺寸，没有在真实手机上测过。

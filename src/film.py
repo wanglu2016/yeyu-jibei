@@ -237,7 +237,9 @@ class Film:
                 focal = 38; fstop = 4; ex = 1.5
             elif i == 7:
                 wnd = np.array([X_.window['x'], X_.window['y'], (X_.window['z0'] + X_.window['z1']) / 2])
-                pos = lerp(tc + [1.3, .1, 1.0], wnd + [-.5, .05, .1], sm(0, 1, u)); tgt = lerp(wnd + [0, 0, -.1], wnd + X_.moon_dir * 30, sm(.25, .9, u)); focal = 30; fstop = 8; ex = 1.6 + 1.0 * sm(.4, 1, u)
+                # 接 S7 的过肩机位，从君的身后上方飞向西窗、出窗看月（不经过君的正面）
+                pos = lerp(tc + [.98, -1.5, 1.14], wnd + [-.5, .05, .1], sm(0, 1, u)); t0_ = lerp(tc + [0, .36, .5], wnd + [0, 0, -.1], sm(0, .35, u))
+                tgt = lerp(t0_, wnd + X_.moon_dir * 30, sm(.35, .9, u)); focal = 30 + 8 * (1 - sm(0, .3, u)); fstop = 8; ex = 1.6 + 1.0 * sm(.4, 1, u)
             else:
                 pos = path((1.75, -4.7, 1.62), (1.25, -7.2, 2.05), u); tgt = (2.1, -2.2, 1.85); focal = 40; fstop = 5.6; ex = 2.4 - 6 * sm(.62, 1, u)
             pos = np.asarray(pos, float); tgt = np.asarray(tgt, float); d = tgt - pos
