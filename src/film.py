@@ -255,6 +255,9 @@ class Film:
         E[:, 7] = (~inB).astype(float)
         E[:, 8:11] = np.where(inB[:, None], [.022, .026, .033], [.004, .005, .008]); E[:, 11] = np.where(inB, .0025, .0008); E[:, 26] = 40
         E[:, 12] = t; E[:, 13] = inB * 1.0; E[:, 14] = 1.0; E[:, 15] = .3
+        # S1 远景：雨雾比天更亮一些，近山压成深色剪影，一层层往远处淡下去（雨里的山如水墨）
+        a1 = SHOTS[0][2]; g = float(os.environ.get('YY_S1FOG', '2.4')); k = np.where(np.arange(F) < a1, 1 + (g - 1) * (1 - sm(.6, 1, np.arange(F) / a1)), 1.0)[:, None]
+        E[:, 8:11] *= k; E[:, 16:19] *= np.sqrt(k)
         E[:, 20:23] = self.X.moon_dir; E[:, 23] = 1.0; E[:, 25] = .6
 
     def write(self, out):
